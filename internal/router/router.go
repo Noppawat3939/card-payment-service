@@ -8,7 +8,6 @@ import (
 	"card-payment-service/internal/middleware"
 	"card-payment-service/internal/repository"
 	"card-payment-service/internal/service"
-	"card-payment-service/internal/service/auth"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -76,10 +75,10 @@ func registerPayment(cfg *Config) {
 	payment.POST(":transaction_id/void", paymentHandler.Void)
 }
 
-func initAuthService(cfg *Config) auth.AuthService {
+func initAuthService(cfg *Config) service.AuthService {
 	apiRepo := repository.NewAPIKeyRepository(cfg.db)
 	merchantRepo := repository.NewMerchantRepository(cfg.db)
-	service := auth.NewAuthService(apiRepo, merchantRepo)
+	service := service.NewAuthService(apiRepo, merchantRepo)
 
 	return service
 }

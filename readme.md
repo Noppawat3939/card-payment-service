@@ -19,185 +19,137 @@ Credit Card Payment Service   ◄──── Webhook / Callback
         │
         ▼
 Third-Party Payment Gateway
-```
-
----
-
-#### 2. Features
-
-##### 2.1 Merchant Registration & API Key Management
-
-- Register a merchant account with business information
-- Issue API Key + Secret upon successful registration
-- Support Key Rotation — replace keys when compromised
-- Register a Webhook URL to receive payment callbacks
-- Merchant status lifecycle: `pending` → `active` → `suspended`
-- Only merchants with `active` status can access the Payment API
-
-##### 2.2 Payment Transaction
-
-- Create a charge request with amount, currency, and order reference
-- Support payment via tokenized card
-- Log every request and response for auditing
-
-##### 2.3 Card Tokenization
-
-- Convert raw card data into a secure token before forwarding to the gateway
-- Never store raw card number or CVV on the server
-- Reduces PCI DSS scope for the merchant
-
-##### 2.4 Authorize & Capture
-
-- **Authorize** — Place a hold on funds without charging the card immediately
-- **Capture** — Charge the card after a successful authorization
-
-##### 2.5 Refund
-
-- Full refund — return the full charged amount to the cardholder
-- Query refund status at any time
-
-##### 2.6 Void / Cancel
-
-- Cancel a transaction that has been authorized but not yet captured
-- Release the authorization hold on the cardholder's account
-
-##### 2.7 Webhook / Callback
-
-- Deliver real-time payment events to the merchant's registered endpoint
-- Supported events: `payment.success`, `payment.failed`, `refund.completed`
-- Verify HMAC Signature on every incoming webhook before processing
-
-##### 2.8 Transaction Status
-
-The system supports the following status lifecycle:
 
 ```
-pending → authorized → captured → refunded
-                    ↘
-                    voided
-                    ↘
-                    failed
-```
 
-##### 2.9 Security
-
-- API Key + Secret to authenticate every request
-- HMAC Signature verification for webhooks
-- Idempotency Key — prevents duplicate charges
-- Rate limiting and request validation
-- Audit log for every transaction
-
----
-
-#### 3. Tech Stack
-
-| Component | Technology              |
-| --------- | ----------------------- |
-| Language  | Go                      |
-| Framework | Gin                     |
-| Database  | PostgreSQL              |
-| Cache     | Redis                   |
-| Logging   | zerolog                 |
-| Testing   | testify                 |
-| Container | Docker / Docker Compose |
-
-#### 4. Project Structure
-
-```
-credit-card-payment-service/
+card-payment-service/
+│
 ├── cmd/
-│   └── server/
-│       └── main.go                      # App bootstrap + infra init
+│ └── server/
+│ └── main.go # Application entry point
 │
-├── internal/
-│   ├── config/
-│   │   └── config.go                    # Env config + DSN helper
-│   │
-│   ├── infra/
-│   │   ├── database/
-│   │   │   └── database.go              # PostgreSQL connection
-│   │   └── redis/
-│   │       ├── redis.go                 # Redis connection
-│   │       └── locker.go                # Distributed lock (SET NX EX)
-│   │
-│   ├── logger/
-│   │   ├── logger.go                    # Zerolog initialization
-│   │   └── middleware.go                # Gin request logging middleware
-│   │
-│   ├── domain/
-│   │   ├── merchant.go                  # Merchant entity + status
-│   │   ├── api_key.go                   # API key entity
-│   │   ├── transaction.go               # Transaction entity + lifecycle
-│   │   ├── refund.go                    # Refund entity + status
-│   │   └── errors.go                    # Domain business errors
-│   │
-│   ├── handler/
-│   │   ├── dto/
-│   │   │   ├── merchant_dto.go          # Merchant request / response DTO
-│   │   │   ├── payment_dto.go           # Payment request / response DTO
-│   │   │   └── webhook_dto.go           # Webhook request / response DTO
-│   │   ├── merchant_handler.go          # Merchant endpoints
-│   │   ├── payment_handler.go           # Payment endpoints
-│   │   ├── webhook_handler.go           # Webhook receiver + HMAC verify
-│   │   └── playground_handler.go        # Dev-only testing UI (embed.FS)
-│   │
-│   ├── service/
-│   │   ├── merchant_service.go          # Merchant registration, key management
-│   │   ├── payment_service.go           # Payment business logic
-│   │   ├── payment_types.go             # Payment Input / Output structs
-│   │   └── webhook_service.go           # Webhook event handling + merchant notify
-│   │
-│   ├── repository/
-│   │   ├── merchant_repo.go             # Merchant DB access
-│   │   ├── api_key_repo.go              # API key DB access
-│   │   ├── transaction_repo.go          # Transaction DB access
-│   │   ├── refund_repo.go               # Refund DB access
-│   │   └── idempotency_repo.go          # Idempotency key DB access
-│   │
-│   ├── gateway/
-│   │   ├── gateway.go                   # Gateway interface + request/response types
-│   │   ├── mock_gateway.go              # Mock gateway (dev + test)
-│   │   └── retryable_gateway.go         # Retry wrapper (exponential backoff + jitter)
-│   │
-│   ├── httpx/
-│   │   └── context.go                   # Gin context helpers (GetMerchantID, GetIdempotencyKey, ...)
-│   │
-│   ├── middleware/
-│   │   ├── auth.go                      # API key validation + merchant status check
-│   │   ├── idempotency.go               # Duplicate request protection
-│   │   └── rate_limit.go                # Rate limiter
-│   │
-│   ├── response/
-│   │   ├── response.go                  # Success response formatter
-│   │   └── error.go                     # Error response mapper
-│   │
-│   └── router/
-│       └── router.go                    # Route registration + dependency wiring
+├── document/
+│ └── .dbml # Database design markup
 │
-├── static/                              # Embedded via embed.FS (dev only)
-│   └── playground/
-│       ├── index.html                   # Payment testing UI
-│       ├── style.css
-│       └── app.js
+├── internal/ # Private application and library code
+│ │
+│ ├── config/
+│ │ └── config.go # Configuration loading logic
+│ │
+│ ├── domain/ # Domain entities and business logic interfaces
+│ │ ├── api_key.go
+│ │ ├── error.go
+│ │ ├── idempotency_key.go
+│ │ ├── merchant.go
+│ │ ├── refund.go
+│ │ └── transaction.go
+│ │
+│ ├── usecase/ # Application usecases (orchestration layer)
+│ │ ├── merchant/
+│ │ │ ├── register.go
+│ │ │ └── activate.go
+│ │ │
+│ │ └── payment/
+│ │ ├── create_payment.go
+│ │ ├── refund_payment.go
+│ │ └── get_payment.go
+│ │
+│ ├── service/ # Domain services (pure business logic)
+│ │ ├── auth/
+│ │ │ └── service.go
+│ │ │
+│ │ ├── merchant/
+│ │ │ ├── apikey.go
+│ │ │ └── service.go
+│ │ │
+│ │ └── payment/
+│ │ ├── gateway.go
+│ │ ├── idempotency.go
+│ │ └── transaction.go
+│ │
+│ ├── gateway/ # External payment provider integrations
+│ │ ├── gateway.go
+│ │ ├── mock_gateway.go
+│ │ └── test_cards.go
+│ │
+│ ├── handler/ # HTTP Request Handlers
+│ │ ├── dto/ # Data Transfer Objects
+│ │ │ ├── merchant_dto.go
+│ │ │ └── payment_dto.go
+│ │ │
+│ │ ├── mapper/ # Request/Response mappers
+│ │ │ ├── merchant_mapper.go
+│ │ │ └── payment_mapper.go
+│ │ │
+│ │ ├── merchant_handler.go
+│ │ └── payment_handler.go
+│ │
+│ ├── middleware/ # API Middlewares (Auth, Idempotency)
+│ │ ├── idempotency.go
+│ │ └── merchant_auth.go
+│ │
+│ ├── httpx/ # HTTP extensions and context helpers
+│ │ └── context.go
+│ │
+│ ├── repository/ # Database access layer (CRUD)
+│ │ ├── api_key_repository.go
+│ │ ├── idempotency_key_repository.go
+│ │ ├── merchant_repository.go
+│ │ ├── refund_repository.go
+│ │ └── transaction_repository.go
+│ │
+│ ├── infra/ # Infrastructure (Database, Redis)
+│ │ ├── database/
+│ │ │ └── postgres.go
+│ │ │
+│ │ └── redis/
+│ │ ├── lock.go
+│ │ └── redis.go
+│ │
+│ ├── logger/ # Structured logging
+│ │ ├── logger.go
+│ │ └── middleware.go
+│ │
+│ ├── response/ # Global response formatting
+│ │ ├── error.go
+│ │ └── response.go
+│ │
+│ └── router/ # Route definitions
+│ └── router.go
 │
-├── tools/
-│   └── webhook-simulator/               # Dev tool — simulate gateway webhook callbacks
-│       ├── main.go                      # HTTP server (port 8081)
-│       ├── simulator.go                 # Event builder + HMAC signer
-│       ├── events.go                    # Event types + mock payload builder
-│       └── README.md                    # How to run + available events
+├── migrations/ # SQL Migration files
+│ ├── 0001_create_merchant.down.sql
+│ ├── 0001_create_merchant.up.sql
+│ ├── 0002_create_transaction.down.sql
+│ ├── 0002_create_transaction.up.sql
+│ ├── 0003_create_refund.down.sql
+│ └── 0003_create_refund.up.sql
 │
-├── migrations/
-│   ├── 000001_xxxxx.up.sql
-│   └── 000001_xxxxx.down.sql
+├── pkg/ # Exportable helper packages
+│ └── crypto.go
 │
-├── .env.example
-├── .env.local
-├── .air.toml
-├── docker-compose.yml
-├── Makefile
-└── README.md
-```
+├── tools/ # Utility tools and simulators
+│ ├── webhook-simulator/
+│ │ ├── events.go
+│ │ ├── main.go
+│ │ ├── route.go
+│ │ └── simulator.go
+│ │
+│ └── README.md
+│
+├── tmp/ # Build artifacts (ignored)
+│ └── build-errors.log
+│
+├── .air.toml # Live reload config
+├── .env.local # Local environment variables
+├── .gitignore
+├── Makefile # Build and task automation
+├── README.md # Project documentation
+├── docker-compose.yml # Local dev infrastructure (DB/Redis)
+├── go.mod
+└── go.sum
+
+````
 
 > **Note:** The `/dev/playground` route is only accessible when `APP_ENV=development`. It is automatically disabled in production.
 
@@ -209,7 +161,7 @@ credit-card-payment-service/
 
 ```text
 http://localhost:8080/v1
-```
+````
 
 ##### 5.1 Merchant Register Flow
 

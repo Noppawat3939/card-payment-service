@@ -3,14 +3,14 @@ package middleware
 import (
 	"card-payment-service/internal/domain"
 	"card-payment-service/internal/response"
-	"card-payment-service/internal/service/auth"
+	"card-payment-service/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
 
 const MerchantIDKey = "merchant_id"
 
-func MerchantAuth(as auth.AuthService) gin.HandlerFunc {
+func MerchantAuth(as service.AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey := c.GetHeader("X-API-KEY")
 		if apiKey == "" {
