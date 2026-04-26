@@ -51,9 +51,11 @@ func (r *transactionRepository) FindByIDAndMerchantID(ctx context.Context, id, m
 func (r *transactionRepository) UpdateByQueryAndReturn(ctx context.Context, query map[string]interface{}, values interface{}) (*domain.Transaction, error) {
 	var data domain.Transaction
 	if err := r.db.WithContext(ctx).
-		Model(&data).Clauses(clause.Returning{}).
+		Model(&data).
+		Clauses(clause.Returning{}).
 		Where(query).
-		Updates(values).Error; err != nil {
+		Updates(values).
+		Error; err != nil {
 		return nil, err
 	}
 
