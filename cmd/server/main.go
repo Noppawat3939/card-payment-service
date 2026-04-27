@@ -26,10 +26,10 @@ func main() {
 	// init logger
 	logger.Init(logger.Config{
 		Level:  "Info",
-		Pretty: os.Getenv("APP_ENV") == "develop",
+		Pretty: cfg.AppEnv == "develop",
 	})
 
-	log.Info().Str("env", os.Getenv("APP_ENV")).Msg("starting server")
+	log.Info().Str("env", cfg.AppEnv).Msg("starting server")
 
 	// connect to database
 	db, err := database.NewPostgres(cfg)
@@ -47,31 +47,36 @@ func main() {
 	defer client.Close()
 
 	// initalize router
-	r := gin.Default()
+	r := gin.New() // use new because don't need default configs from gin
 	r.Use(logger.GinLogger())
 	r.Use(gin.Recovery())
+
 	router.RegisterRoutes(r, db, client, cfg.WebhookSecret)
 
 	// create http server
 	srv := startServer(cfg.AppPort, r)
 
+	// graceful shutdown (handle closing resources)
 	gracefulShutdown(srv, db, client)
 }
 
 func startServer(port string, router *gin.Engine) *http.Server {
-	srv := http.Server{
+	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: router,
 	}
 
 	go func() {
-		log.Info().Str("port", port).Msg("server listening")
+		log.Info().
+			Str("port", port).
+			Msg("server listening")
+
 		if e := srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 			log.Fatal().Err(e).Msg("server failed to start")
 		}
 	}()
 
-	return &srv
+	return srv
 }
 
 func gracefulShutdown(
@@ -91,18 +96,21 @@ func gracefulShutdown(
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// shutdown HTTP server
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Error().Err(err).Msg("server forced to shutdown")
 	} else {
 		log.Info().Msg("server shutdown complete")
 	}
 
+	// close redis
 	if err := redisClient.Close(); err != nil {
 		log.Error().Err(err).Msg("failed to close redis")
 	} else {
 		log.Info().Msg("redis connection closed")
 	}
 
+	// close database
 	database.CloseDB(db)
 	log.Info().Msg("database connection closed")
 

@@ -15,87 +15,127 @@ import (
 )
 
 type Config struct {
-	rg     *gin.RouterGroup
-	db     *gorm.DB
-	client *redis.Client
-	secret string
+	rg             *gin.RouterGroup
+	db             *gorm.DB
+	client         *redis.Client
+	secret         string
+	container      *Container
+	paymentGateway gateway.Gateway
+}
+
+type Container struct {
+	MerchantRepo repository.MerchantRepository
+	APIKeyRepo   repository.APIKeyRepository
+	TxRepo       repository.TransactionRepository
+	IdemRepo     repository.IdempotencyKeyRepository
+	RefundRepo   repository.RefundRepository
+}
+
+func NewContainer(db *gorm.DB) *Container {
+	return &Container{
+		MerchantRepo: repository.NewMerchantRepository(db),
+		APIKeyRepo:   repository.NewAPIKeyRepository(db),
+		TxRepo:       repository.NewTransactionRepository(db),
+		IdemRepo:     repository.NewIdempotencyKeyRepository(db),
+		RefundRepo:   repository.NewRefundRepository(db),
+	}
 }
 
 func RegisterRoutes(r *gin.Engine, db *gorm.DB, client *redis.Client, secret string) {
-	// versioning
 	v1 := r.Group("/v1")
-	cfg := &Config{rg: v1, db: db, client: client}
+
+	container := NewContainer(db)
+
+	cfg := &Config{
+		rg:             v1,
+		db:             db,
+		client:         client,
+		secret:         secret,
+		container:      container,
+		paymentGateway: gateway.NewMockGateway(),
+	}
 
 	registerMerchant(cfg)
 	registerPayment(cfg)
-	registerWebhook(r, cfg.db, cfg.secret)
+	registerWebhook(cfg)
 }
 
 func registerMerchant(cfg *Config) {
-	merchantRepo := repository.NewMerchantRepository(cfg.db)
-	apiKeyRepo := repository.NewAPIKeyRepository(cfg.db)
-
-	logger := logger.With("merchant_service")
-	merchantService := service.NewMerchantService(merchantRepo, apiKeyRepo, logger)
-
-	merchantHandler := handler.NewMerchantHandler(merchantService, logger)
+	h := buildMerchantHandler(cfg)
 
 	merchant := cfg.rg.Group("/merchants")
 	{
-		merchant.POST("/register", merchantHandler.Register)
-		merchant.PATCH("/activate", merchantHandler.Activate)
+		merchant.POST("/register", h.Register)
+		merchant.PATCH("/activate", h.Activate)
 	}
 }
 
 func registerPayment(cfg *Config) {
-	logger := logger.With("payment_service")
-
-	txRepo := repository.NewTransactionRepository(cfg.db)
-	idemRepo := repository.NewIdempotencyKeyRepository(cfg.db)
-	refundRepo := repository.NewRefundRepository(cfg.db)
-	gateway := gateway.NewMockGateway()
-
-	redisLocker := appRedis.NewRedisLocker(cfg.client)
-	paymentService := service.NewPaymentService(txRepo, idemRepo, refundRepo, gateway, redisLocker, logger)
-	authService := initAuthService(cfg)
-
-	paymentHandler := handler.NewPaymentHandler(paymentService, logger)
+	h, authSvc := buildPaymentHandler(cfg)
 
 	payment := cfg.rg.Group("/payments")
-	payment.Use(middleware.MerchantAuth(authService))
+	payment.Use(middleware.MerchantAuth(authSvc))
 
 	// routes with idempotency key
 	withIdemKey := payment.Group("")
 	withIdemKey.Use(middleware.RequireIdempotencyKey())
 	{
-		withIdemKey.POST("/authorize", paymentHandler.Authorize)
-		withIdemKey.POST("/charge", paymentHandler.Charge)
-		withIdemKey.POST("/:transaction_id/refund", paymentHandler.Refund)
+		withIdemKey.POST("/authorize", h.Authorize)
+		withIdemKey.POST("/charge", h.Charge)
+		withIdemKey.POST("/:transaction_id/refund", h.Refund)
 	}
 	// routes without idempotency key
-	payment.POST("/:transaction_id/capture", paymentHandler.Capture)
-	payment.POST("/:transaction_id/void", paymentHandler.Void)
+	payment.POST("/:transaction_id/capture", h.Capture)
+	payment.POST("/:transaction_id/void", h.Void)
 }
 
-func initAuthService(cfg *Config) service.AuthService {
-	apiRepo := repository.NewAPIKeyRepository(cfg.db)
-	merchantRepo := repository.NewMerchantRepository(cfg.db)
-	service := service.NewAuthService(apiRepo, merchantRepo)
+func registerWebhook(cfg *Config) {
+	h := buildWebhookHandler(cfg)
 
-	return service
-}
-
-func registerWebhook(r *gin.Engine, db *gorm.DB, secret string) {
-	refundRepo := repository.NewRefundRepository(db)
-	merchantRepo := repository.NewMerchantRepository(db)
-	idemKeyRepo := repository.NewIdempotencyKeyRepository(db)
-
-	logger := logger.With("webhook_service")
-	webhookSvc := service.NewWebhookService(refundRepo, merchantRepo, idemKeyRepo, logger)
-
-	webhookHandler := handler.NewWebhookHandler(webhookSvc, secret, logger)
-
-	r.POST("/api/webhooks/payment", webhookHandler.HandlePayment)
-
+	cfg.rg.POST("/api/webhooks/payment", h.HandlePayment)
 	// need to new api create signature for test webhook
+}
+
+// <---------- builders handler ----------->
+func buildMerchantHandler(cfg *Config) *handler.MerchantHandler {
+	log := logger.With("merchant_service")
+
+	svc := service.NewMerchantService(cfg.container.MerchantRepo, cfg.container.APIKeyRepo, log)
+
+	return handler.NewMerchantHandler(svc, log)
+}
+
+func buildPaymentHandler(cfg *Config) (*handler.PaymentHandler, service.AuthService) {
+	log := logger.With("payment_service")
+
+	redisLocker := appRedis.NewRedisLocker(cfg.client)
+
+	paymentSrv := service.NewPaymentService(
+		cfg.container.TxRepo,
+		cfg.container.IdemRepo,
+		cfg.container.RefundRepo,
+		cfg.paymentGateway,
+		redisLocker,
+		log,
+	)
+
+	authSvc := service.NewAuthService(cfg.container.APIKeyRepo, cfg.container.MerchantRepo)
+
+	handler := handler.NewPaymentHandler(paymentSrv, log)
+
+	return handler, authSvc
+}
+
+func buildWebhookHandler(cfg *Config) *handler.WebhookHandler {
+	log := logger.With("webhook_service")
+
+	svc := service.NewWebhookService(
+		cfg.container.RefundRepo,
+
+		cfg.container.MerchantRepo,
+		cfg.container.IdemRepo,
+		log,
+	)
+
+	return handler.NewWebhookHandler(svc, cfg.secret, log)
 }

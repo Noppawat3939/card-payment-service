@@ -10,6 +10,8 @@ import (
 
 // relate by env
 type Config struct {
+	AppEnv string
+
 	AppPort string
 
 	DBHost     string
@@ -32,6 +34,7 @@ func Load() *Config {
 	}
 
 	return &Config{
+		AppEnv:        getEnv("APP_ENV"),
 		AppPort:       getEnv("APP_PORT"),
 		DBHost:        getEnv("DB_HOST"),
 		DBPort:        getEnv("DB_PORT"),
