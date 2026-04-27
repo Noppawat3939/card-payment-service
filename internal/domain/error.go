@@ -27,6 +27,7 @@ var (
 	ErrTransactionAlreadyVoided   = errors.New("transaction already voided")
 	ErrTransactionAlreadyRefunded = errors.New("transaction already refunded")
 	ErrTransactionNotRefundable   = errors.New("transaction status not refundable")
+	ErrTransactionNotVoidable     = errors.New("transaction status not voidable")
 
 	// gateway (mock)
 	ErrCardAmoutInvalid  = errors.New("amount invalid")

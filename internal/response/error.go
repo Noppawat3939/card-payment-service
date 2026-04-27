@@ -27,6 +27,7 @@ func mapErrStatusCode(err error) int {
 
 	// 422
 	case errors.Is(err, domain.ErrTransactionNotCapturable),
+		errors.Is(err, domain.ErrTransactionNotVoidable),
 		errors.Is(err, domain.ErrTransactionAlreadyRefunded):
 		return http.StatusUnprocessableEntity
 	// 402

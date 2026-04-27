@@ -128,15 +128,6 @@ card-payment-service/
 ├── pkg/ # Exportable helper packages
 │ └── crypto.go
 │
-├── tools/ # Utility tools and simulators
-│ ├── webhook-simulator/
-│ │ ├── events.go
-│ │ ├── main.go
-│ │ ├── route.go
-│ │ └── simulator.go
-│ │
-│ └── README.md
-│
 ├── tmp/ # Build artifacts (ignored)
 │ └── build-errors.log
 │

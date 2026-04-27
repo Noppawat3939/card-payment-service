@@ -20,6 +20,8 @@ type Config struct {
 
 	RedisHost string
 	RedisPort string
+
+	WebhookSecret string
 }
 
 func Load() *Config {
@@ -30,14 +32,15 @@ func Load() *Config {
 	}
 
 	return &Config{
-		AppPort:    getEnv("APP_PORT"),
-		DBHost:     getEnv("DB_HOST"),
-		DBPort:     getEnv("DB_PORT"),
-		DBUser:     getEnv("DB_USER"),
-		DBPassword: getEnv("DB_PASSWORD"),
-		DBName:     getEnv("DB_NAME"),
-		RedisHost:  getEnv("REDIS_HOST"),
-		RedisPort:  getEnv("REDIS_PORT"),
+		AppPort:       getEnv("APP_PORT"),
+		DBHost:        getEnv("DB_HOST"),
+		DBPort:        getEnv("DB_PORT"),
+		DBUser:        getEnv("DB_USER"),
+		DBPassword:    getEnv("DB_PASSWORD"),
+		DBName:        getEnv("DB_NAME"),
+		RedisHost:     getEnv("REDIS_HOST"),
+		RedisPort:     getEnv("REDIS_PORT"),
+		WebhookSecret: getEnv("WEBHOOK_SECRET"),
 	}
 }
 

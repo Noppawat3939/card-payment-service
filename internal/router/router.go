@@ -18,15 +18,17 @@ type Config struct {
 	rg     *gin.RouterGroup
 	db     *gorm.DB
 	client *redis.Client
+	secret string
 }
 
-func RegisterRoutes(r *gin.Engine, db *gorm.DB, client *redis.Client) {
+func RegisterRoutes(r *gin.Engine, db *gorm.DB, client *redis.Client, secret string) {
 	// versioning
 	v1 := r.Group("/v1")
 	cfg := &Config{rg: v1, db: db, client: client}
 
 	registerMerchant(cfg)
 	registerPayment(cfg)
+	registerWebhook(r, cfg.db, cfg.secret)
 }
 
 func registerMerchant(cfg *Config) {
@@ -62,17 +64,17 @@ func registerPayment(cfg *Config) {
 	payment := cfg.rg.Group("/payments")
 	payment.Use(middleware.MerchantAuth(authService))
 
-	// routes required idempotency key
+	// routes with idempotency key
 	withIdemKey := payment.Group("")
 	withIdemKey.Use(middleware.RequireIdempotencyKey())
 	{
 		withIdemKey.POST("/authorize", paymentHandler.Authorize)
 		withIdemKey.POST("/charge", paymentHandler.Charge)
-		withIdemKey.POST("/refund/:transaction_id", paymentHandler.Refund)
+		withIdemKey.POST("/:transaction_id/refund", paymentHandler.Refund)
 	}
 	// routes without idempotency key
 	payment.POST("/:transaction_id/capture", paymentHandler.Capture)
-	payment.POST(":transaction_id/void", paymentHandler.Void)
+	payment.POST("/:transaction_id/void", paymentHandler.Void)
 }
 
 func initAuthService(cfg *Config) service.AuthService {
@@ -81,4 +83,19 @@ func initAuthService(cfg *Config) service.AuthService {
 	service := service.NewAuthService(apiRepo, merchantRepo)
 
 	return service
+}
+
+func registerWebhook(r *gin.Engine, db *gorm.DB, secret string) {
+	refundRepo := repository.NewRefundRepository(db)
+	merchantRepo := repository.NewMerchantRepository(db)
+	idemKeyRepo := repository.NewIdempotencyKeyRepository(db)
+
+	logger := logger.With("webhook_service")
+	webhookSvc := service.NewWebhookService(refundRepo, merchantRepo, idemKeyRepo, logger)
+
+	webhookHandler := handler.NewWebhookHandler(webhookSvc, secret, logger)
+
+	r.POST("/api/webhooks/payment", webhookHandler.HandlePayment)
+
+	// need to new api create signature for test webhook
 }

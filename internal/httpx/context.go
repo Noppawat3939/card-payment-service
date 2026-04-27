@@ -4,6 +4,7 @@ import (
 	"card-payment-service/internal/domain"
 	"card-payment-service/internal/middleware"
 	"errors"
+	"log"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -15,7 +16,49 @@ type PaymentRequestMeta struct {
 	IdempotencyKey uuid.UUID
 }
 
-func GetTransactionID(c *gin.Context) (uuid.UUID, error) {
+type PaymentRequireMetaData struct {
+	TransactionID  bool
+	MerchantID     bool
+	IdempotencyKey bool
+}
+
+// check metadata when require is true
+func GetPaymentMeta(c *gin.Context, require PaymentRequireMetaData) (*PaymentRequestMeta, error) {
+	var meta PaymentRequestMeta
+
+	// required transaction_id
+	if require.TransactionID {
+		txID, err := getTransactionID(c)
+		if err != nil {
+			log.Printf("failed to get transaction id:%v", err)
+			return nil, err
+		}
+		meta.TransactionID = txID
+	}
+
+	// required merchant_id
+	if require.MerchantID {
+		merchantID, err := getMerchantID(c)
+		if err != nil {
+			log.Printf("failed to get merchant id:%v", err)
+			return nil, err
+		}
+		meta.MerchantID = merchantID
+	}
+
+	// required idempotency key
+	if require.IdempotencyKey {
+		idemKey, err := getIdempotencyKey(c)
+		if err != nil {
+			log.Printf("failed to get idempotency key:%v", err)
+			return nil, err
+		}
+		meta.IdempotencyKey = idemKey
+	}
+	return &meta, nil
+}
+
+func getTransactionID(c *gin.Context) (uuid.UUID, error) {
 	txStr := c.Param("transaction_id")
 
 	if txStr == "" {
@@ -31,7 +74,7 @@ func GetTransactionID(c *gin.Context) (uuid.UUID, error) {
 	return txID, nil
 }
 
-func GetMerchantID(c *gin.Context) (uuid.UUID, error) {
+func getMerchantID(c *gin.Context) (uuid.UUID, error) {
 	val, ok := c.Get(middleware.MerchantIDKey)
 	if !ok {
 		return uuid.Nil, domain.ErrMissingMerchantID
@@ -45,39 +88,17 @@ func GetMerchantID(c *gin.Context) (uuid.UUID, error) {
 	return merchantID, nil
 }
 
-func GetIdempotencyKey(c *gin.Context) (uuid.UUID, error) {
-	val, ok := c.Get(middleware.IdempotencyKeyContextKey)
+func getIdempotencyKey(c *gin.Context) (uuid.UUID, error) {
+	idemKeyStr, ok := c.Get(middleware.IdempotencyKeyContextKey)
 	if !ok {
 		return uuid.Nil, errors.New("missing idempotency key")
 	}
 
-	idemKey, ok := val.(uuid.UUID)
-	if !ok {
+	idemKey, err := uuid.Parse(idemKeyStr.(string))
+
+	if err != nil {
 		return uuid.Nil, errors.New("idempotency key invalid type")
 	}
 
 	return idemKey, nil
-}
-
-func GetPaymentMeta(c *gin.Context) (*PaymentRequestMeta, error) {
-	txID, err := GetTransactionID(c)
-	if err != nil {
-		return nil, err
-	}
-
-	merchantID, err := GetMerchantID(c)
-	if err != nil {
-		return nil, err
-	}
-
-	idemKey, err := GetIdempotencyKey(c)
-	if err != nil {
-		return nil, err
-	}
-
-	return &PaymentRequestMeta{
-		TransactionID:  txID,
-		MerchantID:     merchantID,
-		IdempotencyKey: idemKey,
-	}, nil
 }

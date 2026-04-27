@@ -6,6 +6,7 @@ import (
 	"card-payment-service/internal/httpx"
 	"card-payment-service/internal/response"
 	"card-payment-service/internal/service"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -39,6 +40,7 @@ func (h *PaymentHandler) Authorize(c *gin.Context) {
 
 	authorizedResp, err := h.paymentService.Authorize(c, input)
 	if err != nil {
+		h.logErr(c, err)
 		response.FromError(c, err)
 		return
 	}
@@ -51,8 +53,13 @@ func (h *PaymentHandler) Authorize(c *gin.Context) {
 }
 
 func (h *PaymentHandler) Capture(c *gin.Context) {
-	meta, err := httpx.GetPaymentMeta(c)
+	meta, err := httpx.GetPaymentMeta(c, httpx.PaymentRequireMetaData{
+		MerchantID:    true,
+		TransactionID: true,
+	})
+
 	if err != nil {
+		h.logErr(c, err)
 		response.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -62,6 +69,7 @@ func (h *PaymentHandler) Capture(c *gin.Context) {
 		MerchantID:    meta.MerchantID,
 	})
 	if err != nil {
+		h.logErr(c, err)
 		response.FromError(c, err)
 		return
 	}
@@ -85,6 +93,7 @@ func (h *PaymentHandler) Charge(c *gin.Context) {
 
 	chargedResp, err := h.paymentService.Charge(c, input)
 	if err != nil {
+		h.logErr(c, err)
 		response.FromError(c, err)
 		return
 	}
@@ -96,8 +105,12 @@ func (h *PaymentHandler) Charge(c *gin.Context) {
 }
 
 func (h *PaymentHandler) Void(c *gin.Context) {
-	meta, err := httpx.GetPaymentMeta(c)
+	meta, err := httpx.GetPaymentMeta(c, httpx.PaymentRequireMetaData{
+		TransactionID: true, MerchantID: true,
+	})
+
 	if err != nil {
+		h.logErr(c, err)
 		response.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -107,6 +120,7 @@ func (h *PaymentHandler) Void(c *gin.Context) {
 		MerchantID:    meta.MerchantID,
 	})
 	if err != nil {
+		h.logErr(c, err)
 		response.FromError(c, err)
 		return
 	}
@@ -119,8 +133,15 @@ func (h *PaymentHandler) Void(c *gin.Context) {
 }
 
 func (h *PaymentHandler) Refund(c *gin.Context) {
-	meta, err := httpx.GetPaymentMeta(c)
+	meta, err := httpx.GetPaymentMeta(c, httpx.PaymentRequireMetaData{
+		TransactionID:  true,
+		MerchantID:     true,
+		IdempotencyKey: true,
+	})
+	fmt.Println("❌", meta)
+
 	if err != nil {
+		h.logErr(c, err)
 		response.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -131,6 +152,7 @@ func (h *PaymentHandler) Refund(c *gin.Context) {
 		IdempotencyKey: meta.IdempotencyKey,
 	})
 	if err != nil {
+		h.logErr(c, err)
 		response.FromError(c, err)
 		return
 	}

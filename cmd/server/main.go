@@ -50,7 +50,7 @@ func main() {
 	r := gin.Default()
 	r.Use(logger.GinLogger())
 	r.Use(gin.Recovery())
-	router.RegisterRoutes(r, db, client)
+	router.RegisterRoutes(r, db, client, cfg.WebhookSecret)
 
 	// create http server
 	srv := startServer(cfg.AppPort, r)

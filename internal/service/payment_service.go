@@ -247,7 +247,7 @@ func (s *PaymentService) Void(ctx context.Context, data VoidInput) (*VoidOutput,
 	// query transaction authorized
 	tx, err := s.getTxAuthorized(ctx, data.TransactionID, data.MerchantID, log)
 	if err != nil {
-		return nil, err
+		return nil, domain.ErrTransactionNotVoidable
 	}
 	if tx.Status == domain.TransactionStatusVoided {
 		return nil, domain.ErrTransactionAlreadyVoided
